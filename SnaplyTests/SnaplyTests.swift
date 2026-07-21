@@ -6,13 +6,28 @@
 //
 
 import Testing
+@testable import Snaply
 
+@MainActor
 struct SnaplyTests {
 
-    @Test func example() async throws {
-        // Write your test here and use APIs like `#expect(...)` to check expected conditions.
-        // Swift Testing Documentation
-        // https://developer.apple.com/documentation/testing
+    @Test func naturalLanguageSearchFindsWiFiScreenshot() async throws {
+        let service = MockSearchService()
+        let results = try await service.search(
+            query: "Wi-Fi password",
+            screenshots: MockData.screenshots
+        )
+
+        #expect(results.first?.screenshot.category == .wifi)
+        #expect(results.first?.matchedTerms.contains("password") == true)
+    }
+
+    @Test func duplicateServiceProvidesSelectedCandidates() async throws {
+        let groups = try await MockDuplicateDetectionService()
+            .findDuplicates(in: MockData.screenshots)
+
+        #expect(!groups.isEmpty)
+        #expect(groups.contains { !$0.selectedItemIDs.isEmpty })
     }
 
 }

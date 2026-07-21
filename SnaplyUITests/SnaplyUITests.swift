@@ -24,13 +24,18 @@ final class SnaplyUITests: XCTestCase {
 
     @MainActor
     func testExample() throws {
-        // UI tests must launch the application that they test.
         let app = XCUIApplication()
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+        let getStarted = app.buttons["Get Started"]
+        XCTAssertTrue(getStarted.waitForExistence(timeout: 3))
+        getStarted.tap()
+
+        let explore = app.buttons["Explore while we work"]
+        XCTAssertTrue(explore.waitForExistence(timeout: 3))
+        explore.tap()
+
+        XCTAssertTrue(app.staticTexts["Good Morning"].waitForExistence(timeout: 3))
     }
 
     @MainActor
