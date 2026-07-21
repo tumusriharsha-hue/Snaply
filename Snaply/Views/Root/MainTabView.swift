@@ -38,8 +38,10 @@ struct MainTabView: View {
             SearchView()
         case .collections:
             CollectionsView()
-        case .profile:
-            ProfileView()
+        case .cleanup:
+            DuplicateCleanupView()
+        case .settings:
+            SettingsView()
         }
     }
 }

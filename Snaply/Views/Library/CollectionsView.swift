@@ -4,6 +4,7 @@ struct CollectionsView: View {
     @Environment(AppState.self) private var appState
     @State private var searchText = ""
     @State private var showsCreateCollection = false
+    @State private var collectionName = ""
 
     private let columns = [
         GridItem(.flexible(), spacing: SnaplySpacing.sm),
@@ -30,40 +31,23 @@ struct CollectionsView: View {
                         .accessibilityLabel("Create collection")
                     }
 
-                    SnaplySearchBar(text: $searchText, placeholder: "Search collections...")
+                    SectionHeader(title: "Smart Collections")
 
-                    SectionHeader(title: "✨ Smart Collections")
-
-                    HStack(spacing: SnaplySpacing.sm) {
-                        SmartCollectionCard(
-                            title: "Recipes",
-                            subtitle: "42 items • Updated 2h ago",
-                            category: .food,
-                            items: Array(appState.screenshots.filter { $0.category == .food }.prefix(4))
-                        ) {
-                            appState.open(.category(.food))
-                        }
-                        SmartCollectionCard(
-                            title: "Tennis Clinic",
-                            subtitle: "18 items • Last week",
-                            category: .events,
-                            items: Array(appState.screenshots.filter { $0.category == .events }.prefix(4))
-                        ) {
-                            appState.open(.category(.events))
+                    LazyVGrid(columns: columns, spacing: SnaplySpacing.sm) {
+                        ForEach([ScreenshotCategory.receipts, .travel, .school, .wifi, .shopping, .memes]) { category in
+                            CollectionTile(title: category.rawValue, count: appState.screenshots.filter { $0.category == category }.count, symbol: category.symbol, color: category.color) {
+                                appState.open(.category(category))
+                            }
                         }
                     }
 
                     SectionHeader(title: "My Collections")
 
                     LazyVGrid(columns: columns, spacing: SnaplySpacing.sm) {
-                        CollectionTile(title: "College Applications", count: 8, symbol: "graduationcap", color: SnaplyColors.lilac) {
-                            appState.open(.category(.school))
-                        }
-                        CollectionTile(title: "Important Codes", count: 24, symbol: "key", color: SnaplyColors.pink) {
-                            appState.open(.category(.wifi))
-                        }
-                        CollectionTile(title: "Tax Receipts 2026", count: 156, symbol: "receipt", color: SnaplyColors.peach) {
-                            appState.open(.category(.receipts))
+                        ForEach(appState.customCollections, id: \.self) { collection in
+                            CustomCollectionTile(name: collection, count: appState.collectionItems[collection]?.count ?? 0) {
+                                appState.deleteCollection(named: collection)
+                            }
                         }
                     }
                 }
@@ -74,56 +58,11 @@ struct CollectionsView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .alert("Create a collection", isPresented: $showsCreateCollection) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Custom collection creation is ready for the future Photos integration.")
+        .alert("New collection", isPresented: $showsCreateCollection) {
+            TextField("Collection name", text: $collectionName)
+            Button("Create") { appState.createCollection(named: collectionName); collectionName = "" }
+            Button("Cancel", role: .cancel) { collectionName = "" }
         }
-    }
-}
-
-private struct SmartCollectionCard: View {
-    let title: String
-    let subtitle: String
-    let category: ScreenshotCategory
-    let items: [ScreenshotItem]
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: SnaplySpacing.xs) {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 3) {
-                    if items.isEmpty {
-                        ForEach(0..<4, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(category.color)
-                                .frame(height: 48)
-                                .overlay { Image(systemName: category.symbol).foregroundStyle(SnaplyColors.accent) }
-                        }
-                    } else {
-                        ForEach(items) { item in
-                            ScreenshotArtwork(kind: item.artwork)
-                                .frame(height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
-                    }
-                }
-
-                Text(title)
-                    .font(SnaplyTypography.cardTitle)
-                    .foregroundStyle(SnaplyColors.primaryText)
-                Text(subtitle)
-                    .font(.system(size: 10, design: .rounded))
-                    .foregroundStyle(SnaplyColors.secondaryText)
-                    .lineLimit(1)
-            }
-            .padding(SnaplySpacing.xs)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(SnaplyColors.cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: SnaplyCornerRadius.control, style: .continuous))
-            .shadow(color: SnaplyTheme.cardShadowColor, radius: 6, y: 2)
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -158,5 +97,23 @@ private struct CollectionTile: View {
             .shadow(color: SnaplyTheme.cardShadowColor, radius: 7, y: 2)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct CustomCollectionTile: View {
+    let name: String
+    let count: Int
+    let delete: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: SnaplySpacing.sm) {
+            Image(systemName: "folder.fill").foregroundStyle(SnaplyColors.accent).font(.title2)
+            Text(name).font(SnaplyTypography.cardTitle).lineLimit(1)
+            Text("\(count) screenshots").font(SnaplyTypography.caption).foregroundStyle(SnaplyColors.secondaryText)
+        }
+        .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
+        .padding(SnaplySpacing.sm)
+        .background(SnaplyColors.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: SnaplyCornerRadius.card, style: .continuous))
+        .contextMenu { Button("Delete Collection", role: .destructive, action: delete) }
     }
 }

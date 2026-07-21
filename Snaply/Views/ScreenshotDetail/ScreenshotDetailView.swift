@@ -1,11 +1,12 @@
 import SwiftUI
+import UIKit
 
 struct ScreenshotDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppState.self) private var appState
     let item: ScreenshotItem
 
     @State private var isFavorite: Bool
-    @State private var showsAIAnswer = false
     @State private var showsDeleteConfirmation = false
     @State private var copiedText = false
     @State private var informationMessage: String?
@@ -30,38 +31,14 @@ struct ScreenshotDetailView: View {
                             .foregroundStyle(SnaplyColors.secondaryText)
                     }
 
-                    HStack {
-                        FilterChip(title: item.category.rawValue, symbol: item.category.symbol, isSelected: true)
-                        FilterChip(title: "Upcoming", symbol: "calendar")
-                    }
-
-                    Button {
-                        showsAIAnswer = true
-                    } label: {
-                        HStack {
-                            Image(systemName: "sparkles")
-                            Text("Ask AI about this")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                        }
-                        .font(SnaplyTypography.cardTitle)
-                        .foregroundStyle(SnaplyColors.accent)
-                        .padding(.horizontal, SnaplySpacing.sm)
-                        .frame(minHeight: 52)
-                        .background(SnaplyColors.accentSoft.opacity(0.68))
-                        .clipShape(RoundedRectangle(cornerRadius: SnaplyCornerRadius.control, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: SnaplyCornerRadius.control, style: .continuous)
-                                .stroke(SnaplyColors.accent.opacity(0.25))
-                        }
-                    }
-                    .buttonStyle(.plain)
+                    DetailMetadata(item: item)
 
                     HStack {
                         Text("Extracted Text")
                             .font(SnaplyTypography.sectionHeading)
                         Spacer()
                         Button {
+                            UIPasteboard.general.string = item.extractedText
                             copiedText = true
                         } label: {
                             Label(copiedText ? "Copied" : "Copy All", systemImage: copiedText ? "checkmark" : "doc.on.doc")
@@ -86,12 +63,11 @@ struct ScreenshotDetailView: View {
                         ShareLink(item: item.extractedText) {
                             DetailAction(symbol: "square.and.arrow.up", title: "Share")
                         }
-                        DetailAction(symbol: "doc.text", title: "Text") {
-                            informationMessage = "The extracted text is selected and ready to review."
-                        }
-                        DetailAction(symbol: "folder", title: "Move") {
-                            informationMessage = "Choose a collection from the Collections tab to move this screenshot."
-                        }
+                        Menu {
+                            ForEach(appState.customCollections, id: \.self) { collection in
+                                Button(collection, systemImage: "folder") { appState.move(item, to: collection) }
+                            }
+                        } label: { DetailActionLabel(symbol: "folder", title: "Move") }
                         DetailAction(symbol: "trash", title: "Delete", isDestructive: true) {
                             showsDeleteConfirmation = true
                         }
@@ -108,13 +84,8 @@ struct ScreenshotDetailView: View {
         .ignoresSafeArea(edges: .top)
         .background(SnaplyColors.primaryBackground)
         .toolbar(.hidden, for: .navigationBar)
-        .alert("Snaply AI", isPresented: $showsAIAnswer) {
-            Button("Done", role: .cancel) {}
-        } message: {
-            Text("This screenshot contains \(item.category.rawValue.lowercased()) information. The most useful detail is: \(item.extractedText)")
-        }
         .confirmationDialog("Delete this screenshot?", isPresented: $showsDeleteConfirmation) {
-            Button("Delete Screenshot", role: .destructive) { dismiss() }
+            Button("Delete Screenshot", role: .destructive) { appState.delete(item); dismiss() }
             Button("Cancel", role: .cancel) {}
         }
         .alert("Snaply", isPresented: Binding(
@@ -145,7 +116,7 @@ struct ScreenshotDetailView: View {
 
                 Spacer()
 
-                Button { isFavorite.toggle() } label: {
+                Button { isFavorite.toggle(); appState.toggleFavorite(item) } label: {
                     Image(systemName: isFavorite ? "heart.fill" : "heart")
                         .font(.headline)
                         .foregroundStyle(isFavorite ? Color.white : .primary)
@@ -155,25 +126,28 @@ struct ScreenshotDetailView: View {
                 }
                 .accessibilityLabel(isFavorite ? "Remove favorite" : "Add favorite")
 
-                Menu {
-                    Button("Show in Photos", systemImage: "photo") {
-                        informationMessage = "Photos integration is not connected yet."
-                    }
-                    Button("Edit details", systemImage: "pencil") {
-                        informationMessage = "Metadata editing will be available with the screenshot library service."
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .frame(width: 44, height: 44)
-                        .background(.ultraThinMaterial)
-                        .clipShape(Circle())
-                }
-                .accessibilityLabel("More actions")
             }
             .padding(.horizontal, SnaplySpacing.md)
             .padding(.top, 56)
         }
     }
+}
+
+private struct DetailMetadata: View {
+    let item: ScreenshotItem
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            DetailMetadataRow(label: "Source app", value: item.sourceApp ?? "Photos")
+            DetailMetadataRow(label: "Category", value: item.category.rawValue)
+        }
+        .font(SnaplyTypography.caption)
+    }
+}
+
+private struct DetailMetadataRow: View {
+    let label: String
+    let value: String
+    var body: some View { HStack { Text(label).foregroundStyle(SnaplyColors.secondaryText); Spacer(); Text(value) } }
 }
 
 private struct DetailAction: View {
@@ -194,5 +168,18 @@ private struct DetailAction: View {
             .frame(maxWidth: .infinity, minHeight: 54)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private struct DetailActionLabel: View {
+    let symbol: String
+    let title: String
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+            Text(title).font(.system(size: 10, weight: .medium, design: .rounded))
+        }
+        .foregroundStyle(SnaplyColors.primaryText)
+        .frame(maxWidth: .infinity, minHeight: 54)
     }
 }

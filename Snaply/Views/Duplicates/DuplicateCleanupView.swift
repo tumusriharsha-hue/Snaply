@@ -4,6 +4,7 @@ struct DuplicateCleanupView: View {
     @State private var groups = MockData.duplicateGroups
     @State private var showsCleanupConfirmation = false
     @State private var cleanedMessage: String?
+    @State private var lastCleanupCount = 0
 
     private var selectedCount: Int {
         groups.reduce(0) { $0 + $1.selectedItemIDs.count }
@@ -42,7 +43,7 @@ struct DuplicateCleanupView: View {
                         Button {
                             selectAllDuplicates()
                         } label: {
-                            Label("Select All Duplicates", systemImage: "checklist")
+                            Label("Select All", systemImage: "checklist")
                                 .font(SnaplyTypography.label)
                                 .padding(.horizontal, SnaplySpacing.md)
                                 .frame(height: 34)
@@ -58,10 +59,14 @@ struct DuplicateCleanupView: View {
                     }
 
                     if let cleanedMessage {
-                        Label(cleanedMessage, systemImage: "checkmark.circle.fill")
-                            .font(SnaplyTypography.body)
-                            .foregroundStyle(SnaplyColors.success)
-                            .padding(SnaplySpacing.md)
+                        HStack {
+                            Label(cleanedMessage, systemImage: "checkmark.circle.fill")
+                            Spacer()
+                            Button("Undo Last Cleanup") { undoLastCleanup() }
+                        }
+                        .font(SnaplyTypography.body)
+                        .foregroundStyle(SnaplyColors.success)
+                        .padding(SnaplySpacing.md)
                     }
                 }
                 .padding(SnaplySpacing.md)
@@ -75,7 +80,7 @@ struct DuplicateCleanupView: View {
         .safeAreaInset(edge: .bottom) {
             if selectedCount > 0 {
                 PrimaryButton(
-                    title: "Clean Up \(selectedCount) Items (\(selectedBytes.formattedMegabytes))",
+                    title: "Delete Selected (\(selectedCount))",
                     symbol: "trash"
                 ) {
                     showsCleanupConfirmation = true
@@ -99,10 +104,18 @@ struct DuplicateCleanupView: View {
 
     private func cleanSelected() {
         let count = selectedCount
+        lastCleanupCount = count
         for index in groups.indices {
             groups[index].selectedItemIDs.removeAll()
         }
-        cleanedMessage = "\(count) duplicates are ready to be removed from Photos."
+        cleanedMessage = "\(count) duplicates moved to Trash."
+    }
+
+    private func undoLastCleanup() {
+        guard lastCleanupCount > 0 else { return }
+        selectAllDuplicates()
+        cleanedMessage = "Cleanup restored. Review your selections."
+        lastCleanupCount = 0
     }
 }
 
@@ -120,6 +133,9 @@ private struct DuplicateGroupCard: View {
                         .foregroundStyle(SnaplyColors.secondaryText)
                 }
                 Spacer()
+                Text("Review")
+                    .font(SnaplyTypography.label)
+                    .foregroundStyle(SnaplyColors.accent)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
