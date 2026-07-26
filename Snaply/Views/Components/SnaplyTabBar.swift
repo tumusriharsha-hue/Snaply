@@ -15,13 +15,13 @@ struct SnaplyTabBar: View {
                         Text(tab.rawValue)
                             .font(.system(size: 10, weight: .medium, design: .rounded))
                     }
-                    .foregroundStyle(appState.selectedTab == tab ? SnaplyColors.accent : SnaplyColors.primaryText)
+                    .foregroundStyle(appState.selectedTab == tab ? SnaplyColors.primary : SnaplyColors.secondaryText)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 48)
                     .background {
                         if appState.selectedTab == tab {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(SnaplyColors.accentSoft.opacity(0.7))
+                                .fill(SnaplyColors.primaryLight)
                                 .padding(.horizontal, 7)
                         }
                     }
@@ -33,7 +33,7 @@ struct SnaplyTabBar: View {
         }
         .padding(.horizontal, SnaplySpacing.xs)
         .padding(.top, 6)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) { Divider() }
+        .background(SnaplyColors.elevatedSurface)
+        .overlay(alignment: .top) { Rectangle().fill(SnaplyColors.divider).frame(height: 1) }
     }
 }

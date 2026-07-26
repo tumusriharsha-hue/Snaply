@@ -13,13 +13,13 @@ struct FilterChip: View {
                 Text(title)
             }
             .font(SnaplyTypography.label)
-            .foregroundStyle(isSelected ? SnaplyColors.accent : SnaplyColors.primaryText)
+            .foregroundStyle(isSelected ? SnaplyColors.primary : SnaplyColors.primaryText)
             .padding(.horizontal, 11)
             .frame(minHeight: 30)
-            .background(isSelected ? SnaplyColors.accentSoft : SnaplyColors.cardBackground)
+            .background(isSelected ? SnaplyColors.primaryLight : SnaplyColors.cardBackground)
             .clipShape(Capsule())
             .overlay {
-                Capsule().stroke(isSelected ? SnaplyColors.accent.opacity(0.2) : SnaplyColors.border)
+                Capsule().stroke(isSelected ? SnaplyColors.primary.opacity(0.35) : SnaplyColors.border)
             }
         }
         .buttonStyle(.plain)

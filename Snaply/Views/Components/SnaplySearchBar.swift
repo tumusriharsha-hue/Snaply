@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SnaplySearchBar: View {
     @Binding var text: String
+    @FocusState private var isFocused: Bool
     var placeholder = "Search your screenshots..."
     var onSubmit: () -> Void = {}
 
@@ -12,6 +13,8 @@ struct SnaplySearchBar: View {
 
             TextField(placeholder, text: $text)
                 .font(SnaplyTypography.body)
+                .foregroundStyle(SnaplyColors.primaryText)
+                .focused($isFocused)
                 .textInputAutocapitalization(.never)
                 .submitLabel(.search)
                 .onSubmit(onSubmit)
@@ -32,11 +35,11 @@ struct SnaplySearchBar: View {
         }
         .padding(.horizontal, SnaplySpacing.sm)
         .frame(minHeight: 46)
-        .background(SnaplyColors.cardBackground)
+        .background(SnaplyColors.secondarySurface)
         .clipShape(RoundedRectangle(cornerRadius: SnaplyCornerRadius.control, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: SnaplyCornerRadius.control, style: .continuous)
-                .stroke(SnaplyColors.border, lineWidth: 1)
+                .stroke(isFocused ? SnaplyColors.primary : SnaplyColors.border, lineWidth: isFocused ? 1.5 : 1)
         }
     }
 }

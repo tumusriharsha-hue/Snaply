@@ -1,23 +1,18 @@
 import SwiftUI
 
 struct ScreenshotThumbnailCard: View {
-    let item: ScreenshotItem
+    let record: ScreenshotRecord
     var showsMetadata = false
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: SnaplySpacing.xs) {
-                ScreenshotArtwork(kind: item.artwork)
-                    .aspectRatio(0.72, contentMode: .fit)
+                ScreenshotThumbnailView(assetIdentifier: record.assetIdentifier, size: CGSize(width: 180, height: 250))
+                    .aspectRatio(CGFloat(record.pixelWidth) / max(CGFloat(record.pixelHeight), 1), contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: SnaplyCornerRadius.control, style: .continuous))
-
                 if showsMetadata {
-                    Text(item.title)
-                        .font(SnaplyTypography.cardTitle)
-                        .foregroundStyle(SnaplyColors.primaryText)
-                        .lineLimit(1)
-                    Text(item.category.rawValue)
+                    Text(record.displayDate, format: .dateTime.month().day().year())
                         .font(SnaplyTypography.caption)
                         .foregroundStyle(SnaplyColors.secondaryText)
                 }
@@ -25,6 +20,6 @@ struct ScreenshotThumbnailCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(item.title), \(item.category.rawValue)")
+        .accessibilityLabel("Screenshot from \(record.displayDate.formatted(date: .long, time: .shortened))")
     }
 }

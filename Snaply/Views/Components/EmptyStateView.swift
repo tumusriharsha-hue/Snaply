@@ -9,9 +9,9 @@ struct EmptyStateView: View {
         VStack(spacing: SnaplySpacing.sm) {
             Image(systemName: symbol)
                 .font(.system(size: 38, weight: .medium))
-                .foregroundStyle(SnaplyColors.accent)
+                .foregroundStyle(SnaplyColors.primary)
                 .frame(width: 76, height: 76)
-                .background(SnaplyColors.accentSoft)
+                .background(SnaplyColors.primaryLight)
                 .clipShape(Circle())
             Text(title)
                 .font(SnaplyTypography.sectionHeading)

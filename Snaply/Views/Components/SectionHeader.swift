@@ -14,7 +14,7 @@ struct SectionHeader: View {
             if let actionTitle, let action {
                 Button(actionTitle.uppercased(), action: action)
                     .font(SnaplyTypography.label)
-                    .foregroundStyle(SnaplyColors.accent)
+                    .foregroundStyle(SnaplyColors.primary)
             }
         }
     }

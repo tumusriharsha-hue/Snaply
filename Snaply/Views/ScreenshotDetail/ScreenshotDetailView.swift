@@ -1,185 +1,408 @@
+import Photos
 import SwiftUI
 import UIKit
 
-struct ScreenshotDetailView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(AppState.self) private var appState
-    let item: ScreenshotItem
+struct ScreenshotGalleryView: View {
+    @Environment(PhotoLibraryService.self) private var library
+    @Environment(ScreenshotRepository.self) private var repository
 
-    @State private var isFavorite: Bool
+    let presentation: ScreenshotGalleryPresentation
+    let close: () -> Void
+    @State private var screenshotIDs: [String]
+    @State private var selectedScreenshotID: String?
+    @State private var selectedImage: UIImage?
     @State private var showsDeleteConfirmation = false
-    @State private var copiedText = false
-    @State private var informationMessage: String?
+    @State private var showsShareSheet = false
+    @State private var isDeleting = false
+    @State private var message: String?
 
-    init(item: ScreenshotItem) {
-        self.item = item
-        _isFavorite = State(initialValue: item.isFavorite)
+    init(presentation: ScreenshotGalleryPresentation, close: @escaping () -> Void) {
+        self.presentation = presentation
+        self.close = close
+        _screenshotIDs = State(initialValue: presentation.screenshotIDs)
+        _selectedScreenshotID = State(initialValue: presentation.selectedScreenshotID)
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                hero
+        ZStack {
+            SnaplyColors.viewerBackground.ignoresSafeArea()
 
-                VStack(alignment: .leading, spacing: SnaplySpacing.md) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(item.title)
-                            .font(SnaplyTypography.sectionHeading)
-                        Spacer()
-                        Text(item.createdAt, style: .date)
-                            .font(SnaplyTypography.caption)
-                            .foregroundStyle(SnaplyColors.secondaryText)
-                    }
-
-                    DetailMetadata(item: item)
-
-                    HStack {
-                        Text("Extracted Text")
-                            .font(SnaplyTypography.sectionHeading)
-                        Spacer()
-                        Button {
-                            UIPasteboard.general.string = item.extractedText
-                            copiedText = true
-                        } label: {
-                            Label(copiedText ? "Copied" : "Copy All", systemImage: copiedText ? "checkmark" : "doc.on.doc")
-                                .font(SnaplyTypography.label)
-                        }
-                    }
-
-                    Text(item.extractedText)
-                        .font(SnaplyTypography.body)
-                        .foregroundStyle(SnaplyColors.primaryText)
-                        .textSelection(.enabled)
-                        .padding(SnaplySpacing.md)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(SnaplyColors.primaryBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: SnaplyCornerRadius.control, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: SnaplyCornerRadius.control, style: .continuous)
-                                .stroke(SnaplyColors.border)
-                        }
-
-                    HStack {
-                        ShareLink(item: item.extractedText) {
-                            DetailAction(symbol: "square.and.arrow.up", title: "Share")
-                        }
-                        Menu {
-                            ForEach(appState.customCollections, id: \.self) { collection in
-                                Button(collection, systemImage: "folder") { appState.move(item, to: collection) }
+            if screenshotIDs.isEmpty {
+                ContentUnavailableView("Screenshot unavailable", systemImage: "photo.badge.exclamationmark", description: Text("This screenshot is no longer available in Photos."))
+                    .foregroundStyle(SnaplyColors.viewerText)
+            } else {
+                TabView(selection: $selectedScreenshotID) {
+                    ForEach(screenshotIDs, id: \.self) { identifier in
+                        ScreenshotGalleryPageView(
+                            assetIdentifier: identifier,
+                            isSelected: selectedScreenshotID == identifier,
+                            imageDidLoad: { image in
+                                guard selectedScreenshotID == identifier else { return }
+                                selectedImage = image
                             }
-                        } label: { DetailActionLabel(symbol: "folder", title: "Move") }
-                        DetailAction(symbol: "trash", title: "Delete", isDestructive: true) {
-                            showsDeleteConfirmation = true
+                        )
+                        .tag(Optional(identifier))
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { topControls }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomActionBar }
+        .onChange(of: selectedScreenshotID) { _, _ in selectedImage = nil }
+        .confirmationDialog("Delete this screenshot from Photos?", isPresented: $showsDeleteConfirmation, titleVisibility: .visible) {
+            Button("Delete from Photos", role: .destructive) { deleteSelectedScreenshot() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("This moves the screenshot to Recently Deleted in your Photos library.")
+        }
+        .sheet(isPresented: $showsShareSheet) {
+            if let selectedImage { ShareSheet(items: [selectedImage]) }
+        }
+        .alert("Snaply", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("Done", role: .cancel) { }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    private var currentRecord: ScreenshotRecord? {
+        guard let selectedScreenshotID else { return nil }
+        return repository.record(identifier: selectedScreenshotID)
+    }
+
+    private var topControls: some View {
+        HStack {
+            RoundToolbarButton(symbol: "xmark", label: "Close", tint: SnaplyColors.viewerText, action: close)
+            Spacer()
+            if let currentRecord {
+                RoundToolbarButton(
+                    symbol: currentRecord.isFavorite ? "heart.fill" : "heart",
+                    label: currentRecord.isFavorite ? "Remove favorite" : "Add favorite",
+                    tint: currentRecord.isFavorite ? SnaplyColors.primary : SnaplyColors.viewerText,
+                    fill: currentRecord.isFavorite ? SnaplyColors.primaryLight.opacity(0.35) : SnaplyColors.viewerControl
+                ) {
+                    repository.toggleFavorite(currentRecord)
+                }
+            }
+        }
+        .padding(.horizontal, SnaplySpacing.md)
+        .padding(.vertical, SnaplySpacing.xs)
+    }
+
+    private var bottomActionBar: some View {
+        HStack(spacing: SnaplySpacing.lg) {
+            Button { showsShareSheet = selectedImage != nil } label: {
+                DetailActionLabel(symbol: "square.and.arrow.up", title: "Share", tint: SnaplyColors.primary)
+            }
+            .disabled(selectedImage == nil)
+
+            Menu {
+                if let currentRecord {
+                    ForEach(repository.collections) { collection in
+                        Button(collection.name, systemImage: "folder") {
+                            repository.add(currentRecord, to: collection)
                         }
                     }
-                    .padding(.top, SnaplySpacing.xs)
                 }
-                .padding(SnaplySpacing.md)
-                .background(SnaplyColors.cardBackground)
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
-                .offset(y: -22)
-                .padding(.bottom, -22)
+            } label: {
+                DetailActionLabel(symbol: "folder", title: "Move", tint: SnaplyColors.secondary)
             }
+            .disabled(currentRecord == nil)
+
+            Button(role: .destructive) { showsDeleteConfirmation = true } label: {
+                DetailActionLabel(symbol: "trash", title: isDeleting ? "Deleting…" : "Delete", tint: SnaplyColors.destructive)
+            }
+            .disabled(currentRecord == nil || isDeleting)
         }
-        .ignoresSafeArea(edges: .top)
-        .background(SnaplyColors.primaryBackground)
-        .toolbar(.hidden, for: .navigationBar)
-        .confirmationDialog("Delete this screenshot?", isPresented: $showsDeleteConfirmation) {
-            Button("Delete Screenshot", role: .destructive) { appState.delete(item); dismiss() }
-            Button("Cancel", role: .cancel) {}
-        }
-        .alert("Snaply", isPresented: Binding(
-            get: { informationMessage != nil },
-            set: { if !$0 { informationMessage = nil } }
-        )) {
-            Button("Done", role: .cancel) { informationMessage = nil }
-        } message: {
-            Text(informationMessage ?? "")
-        }
+        .padding(.horizontal, SnaplySpacing.lg)
+        .padding(.vertical, SnaplySpacing.sm)
+        .background(.ultraThinMaterial, in: Capsule())
+        .padding(.horizontal, SnaplySpacing.md)
+        .padding(.vertical, SnaplySpacing.xs)
     }
 
-    private var hero: some View {
-        ZStack(alignment: .top) {
-            ScreenshotArtwork(kind: item.artwork)
-                .frame(maxWidth: .infinity)
-                .frame(height: 430)
+    private func deleteSelectedScreenshot() {
+        guard let currentRecord, let currentScreenshotID = selectedScreenshotID else { return }
+        let deletedIndex = screenshotIDs.firstIndex(of: currentScreenshotID) ?? 0
+        isDeleting = true
 
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.headline)
-                        .frame(width: 44, height: 44)
-                        .background(.ultraThinMaterial)
-                        .clipShape(Circle())
+        Task {
+            do {
+                try await library.delete(ScreenshotAsset(
+                    localIdentifier: currentRecord.assetIdentifier,
+                    creationDate: currentRecord.displayDate,
+                    modificationDate: currentRecord.modificationDate,
+                    pixelWidth: currentRecord.pixelWidth,
+                    pixelHeight: currentRecord.pixelHeight
+                ))
+                screenshotIDs.removeAll { $0 == currentScreenshotID }
+                selectedImage = nil
+                if screenshotIDs.isEmpty {
+                    close()
+                } else {
+                    selectedScreenshotID = screenshotIDs[min(deletedIndex, screenshotIDs.count - 1)]
                 }
-                .accessibilityLabel("Back")
-
-                Spacer()
-
-                Button { isFavorite.toggle(); appState.toggleFavorite(item) } label: {
-                    Image(systemName: isFavorite ? "heart.fill" : "heart")
-                        .font(.headline)
-                        .foregroundStyle(isFavorite ? Color.white : .primary)
-                        .frame(width: 44, height: 44)
-                        .background(isFavorite ? SnaplyColors.accent : Color.white.opacity(0.85))
-                        .clipShape(Circle())
-                }
-                .accessibilityLabel(isFavorite ? "Remove favorite" : "Add favorite")
-
+            } catch {
+                message = "Snaply couldn’t delete that screenshot. It may have already been removed from Photos."
             }
-            .padding(.horizontal, SnaplySpacing.md)
-            .padding(.top, 56)
+            isDeleting = false
         }
     }
 }
 
-private struct DetailMetadata: View {
-    let item: ScreenshotItem
+private struct ScreenshotGalleryPageView: View {
+    @Environment(PhotoLibraryService.self) private var library
+    let assetIdentifier: String
+    let isSelected: Bool
+    let imageDidLoad: (UIImage) -> Void
+    @State private var image: UIImage?
+    @State private var failedToLoad = false
+    @State private var requestID: PHImageRequestID = PHInvalidImageRequestID
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DetailMetadataRow(label: "Source app", value: item.sourceApp ?? "Photos")
-            DetailMetadataRow(label: "Category", value: item.category.rawValue)
+        ZStack {
+            if let image {
+                UIKitZoomableScreenshotView(
+                    image: image,
+                    assetIdentifier: assetIdentifier,
+                    isSelected: isSelected
+                )
+            } else if failedToLoad {
+                ContentUnavailableView("Screenshot unavailable", systemImage: "photo.badge.exclamationmark", description: Text("This screenshot is no longer available in Photos."))
+                    .foregroundStyle(SnaplyColors.viewerText)
+            } else {
+                ProgressView("Loading screenshot…")
+                    .tint(SnaplyColors.viewerText)
+                    .foregroundStyle(SnaplyColors.viewerText)
+            }
         }
-        .font(SnaplyTypography.caption)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: assetIdentifier) { load() }
+        .onChange(of: isSelected) { _, selected in
+            if selected, let image { imageDidLoad(image) }
+        }
+        .onDisappear { cancel() }
+    }
+
+    private func load() {
+        cancel()
+        image = nil
+        failedToLoad = false
+        guard let photoAsset = library.asset(for: assetIdentifier) else {
+            failedToLoad = true
+            return
+        }
+
+        let options = PHImageRequestOptions()
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .none
+        options.isNetworkAccessAllowed = true
+        let screen = UIScreen.main.bounds.size
+        let scale = UIScreen.main.scale
+        requestID = library.imageManager.requestImage(
+            for: photoAsset,
+            targetSize: CGSize(width: screen.width * scale, height: screen.height * scale),
+            contentMode: .aspectFit,
+            options: options
+        ) { result, info in
+            guard !(info?[PHImageCancelledKey] as? Bool ?? false) else { return }
+            Task { @MainActor in
+                guard let result else {
+                    failedToLoad = true
+                    return
+                }
+                image = result
+                if isSelected { imageDidLoad(result) }
+            }
+        }
+    }
+
+    private func cancel() {
+        guard requestID != PHInvalidImageRequestID else { return }
+        library.imageManager.cancelImageRequest(requestID)
+        requestID = PHInvalidImageRequestID
     }
 }
 
-private struct DetailMetadataRow: View {
-    let label: String
-    let value: String
-    var body: some View { HStack { Text(label).foregroundStyle(SnaplyColors.secondaryText); Spacer(); Text(value) } }
-}
-
-private struct DetailAction: View {
+private struct RoundToolbarButton: View {
     let symbol: String
-    let title: String
-    var isDestructive = false
-    var action: () -> Void = {}
+    let label: String
+    var tint: Color
+    var fill: Color = SnaplyColors.viewerControl
+    let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .medium))
-                Text(title)
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-            }
-            .foregroundStyle(isDestructive ? SnaplyColors.destructive : SnaplyColors.primaryText)
-            .frame(maxWidth: .infinity, minHeight: 54)
+            Image(systemName: symbol)
+                .font(.headline)
+                .frame(width: 44, height: 44)
+                .foregroundStyle(tint)
+                .background(fill, in: Circle())
         }
-        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
 private struct DetailActionLabel: View {
     let symbol: String
     let title: String
+    let tint: Color
+
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             Image(systemName: symbol).font(.system(size: 18, weight: .medium))
             Text(title).font(.system(size: 10, weight: .medium, design: .rounded))
         }
-        .foregroundStyle(SnaplyColors.primaryText)
-        .frame(maxWidth: .infinity, minHeight: 54)
+        .foregroundStyle(tint)
+        .frame(minWidth: 48, minHeight: 48)
     }
+}
+
+/// Gesture rule: at the fitted (minimum) zoom scale, horizontal pans fail here so the outer page TabView owns paging.
+/// Once zoomed, this scroll view owns panning and pinch gestures until it returns to the minimum scale.
+private struct UIKitZoomableScreenshotView: UIViewRepresentable {
+    let image: UIImage
+    let assetIdentifier: String
+    let isSelected: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> ZoomingImageScrollView {
+        let view = ZoomingImageScrollView()
+        view.panGestureRecognizer.delegate = context.coordinator
+        context.coordinator.zoomView = view
+        return view
+    }
+
+    func updateUIView(_ view: ZoomingImageScrollView, context: Context) {
+        view.display(image: image, identifier: assetIdentifier)
+        if context.coordinator.wasSelected && !isSelected {
+            view.resetZoom(animated: false)
+        }
+        context.coordinator.wasSelected = isSelected
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var zoomView: ZoomingImageScrollView?
+        var wasSelected = false
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard
+                let pan = gestureRecognizer as? UIPanGestureRecognizer,
+                let zoomView
+            else { return true }
+
+            let velocity = pan.velocity(in: zoomView)
+            // Do not claim an unzoomed horizontal drag; UIPageViewController's scroll view receives it instead.
+            if zoomView.isAtMinimumZoom && abs(velocity.x) > abs(velocity.y) {
+                return false
+            }
+            return true
+        }
+    }
+}
+
+private final class ZoomingImageScrollView: UIScrollView, UIScrollViewDelegate {
+    private let imageView = UIImageView()
+    private var displayedIdentifier: String?
+    private var needsZoomReset = true
+    private var needsImageLayout = true
+
+    var isAtMinimumZoom: Bool {
+        abs(zoomScale - minimumZoomScale) < 0.01
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        delegate = self
+        minimumZoomScale = 1
+        maximumZoomScale = 4
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        bouncesZoom = true
+        delaysContentTouches = false
+        canCancelContentTouches = true
+        contentInsetAdjustmentBehavior = .never
+
+        imageView.contentMode = .scaleAspectFit
+        addSubview(imageView)
+
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(toggleZoom(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        addGestureRecognizer(doubleTap)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateZoomLayout()
+    }
+
+    func display(image: UIImage, identifier: String) {
+        guard displayedIdentifier != identifier else { return }
+        displayedIdentifier = identifier
+        imageView.image = image
+        needsZoomReset = true
+        needsImageLayout = true
+        setNeedsLayout()
+    }
+
+    func resetZoom(animated: Bool) {
+        needsZoomReset = false
+        setZoomScale(minimumZoomScale, animated: animated)
+        setContentOffset(.zero, animated: animated)
+        centerImage()
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        centerImage()
+    }
+
+    private func updateZoomLayout() {
+        guard bounds.width > 0, bounds.height > 0, let image = imageView.image, image.size.width > 0, image.size.height > 0 else { return }
+
+        if needsImageLayout {
+            imageView.frame = CGRect(origin: .zero, size: image.size)
+            contentSize = image.size
+            needsImageLayout = false
+        }
+
+        let fittedScale = min(bounds.width / image.size.width, bounds.height / image.size.height)
+        minimumZoomScale = fittedScale
+        maximumZoomScale = max(fittedScale * 4, 1)
+
+        if needsZoomReset || zoomScale < minimumZoomScale {
+            zoomScale = minimumZoomScale
+            needsZoomReset = false
+        }
+        centerImage()
+    }
+
+    private func centerImage() {
+        let horizontalInset = max(0, (bounds.width - contentSize.width * zoomScale) / 2)
+        let verticalInset = max(0, (bounds.height - contentSize.height * zoomScale) / 2)
+        contentInset = UIEdgeInsets(top: verticalInset, left: horizontalInset, bottom: verticalInset, right: horizontalInset)
+    }
+
+    @objc private func toggleZoom(_ recognizer: UITapGestureRecognizer) {
+        let targetScale = isAtMinimumZoom ? min(maximumZoomScale, minimumZoomScale * 2.5) : minimumZoomScale
+        let point = recognizer.location(in: imageView)
+        let size = CGSize(width: bounds.width / targetScale, height: bounds.height / targetScale)
+        let rect = CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2, width: size.width, height: size.height)
+        zoom(to: rect, animated: true)
+    }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) { }
 }

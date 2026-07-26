@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 @main
 struct SnaplyApp: App {
@@ -6,5 +7,6 @@ struct SnaplyApp: App {
         WindowGroup {
             AppRootView()
         }
+        .modelContainer(for: [ScreenshotRecord.self, ScreenshotCollection.self])
     }
 }
